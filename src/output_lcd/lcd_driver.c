@@ -75,6 +75,15 @@ gpio_hal_context_t hal = { .dev = GPIO_HAL_GET_HW(GPIO_PORT_0) };
 #define LCD_PERIPH_SIG(member) lcd_periph_signals.panels[0].member
 #endif
 
+// IDF 6.1.1 changed lcd_ll_select_clk_src() and lcd_ll_set_group_clock_coeff() to take the LCD
+// group ID instead of a pointer to the LCD_CAM register block (esp-idf commit ef6b7b7).
+// The ESP32-S3 has a single LCD group, which is also the ID passed to lcd_hal_init() below.
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 1)
+#define LCD_LL_GROUP_ARG(dev) 0
+#else
+#define LCD_LL_GROUP_ARG(dev) (dev)
+#endif
+
 static inline int min(int x, int y) {
     return x < y ? x : y;
 }
@@ -522,7 +531,7 @@ static esp_err_t init_lcd_peripheral() {
 #else
     lcd_ll_enable_clock(lcd.hal.dev, true);
 #endif
-    lcd_ll_select_clk_src(lcd.hal.dev, LCD_CLK_SRC_PLL240M);
+    lcd_ll_select_clk_src(LCD_LL_GROUP_ARG(lcd.hal.dev), LCD_CLK_SRC_PLL240M);
     ESP_RETURN_ON_ERROR(ret, TAG, "set source clock failed");
 
     lcd_ll_fifo_reset(lcd.hal.dev);
@@ -686,7 +695,10 @@ void epd_lcd_set_pixel_clock_MHz(int frequency) {
     uint32_t freq = lcd_hal_cal_pclk_freq(&lcd.hal, 240000000, lcd.config.pixel_clock, &clk_div);
 #endif
     lcd_ll_set_group_clock_coeff(
-        &LCD_CAM, (int)clk_div.integer, (int)clk_div.denominator, (int)clk_div.numerator
+        LCD_LL_GROUP_ARG(&LCD_CAM),
+        (int)clk_div.integer,
+        (int)clk_div.denominator,
+        (int)clk_div.numerator
     );
 #else
     uint32_t freq = lcd_hal_cal_pclk_freq(&lcd.hal, 240000000, lcd.config.pixel_clock, 0);
